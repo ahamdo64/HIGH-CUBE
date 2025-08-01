@@ -1,0 +1,62 @@
+{
+  "expenses": [
+    {
+      "date": "2025-07-30",
+      "partner": "شريك 1",
+      "amount": 19360.5,
+      "description": "مدفوعات محمد"
+    },
+    {
+      "date": "2025-07-30",
+      "partner": "شريك 2",
+      "amount": 7862,
+      "description": "اجمالي مدفوعات محمود"
+    },
+    {
+      "date": "2025-07-31",
+      "partner": "شريك 1",
+      "amount": 1910,
+      "description": "دفعة من ثمن مكنة اكسبريسو + قهوة"
+    },
+    {
+      "date": "2025-08-01",
+      "partner": "شريك 1",
+      "amount": 104,
+      "description": "دهان + طوابع"
+    },
+    {
+      "date": "2025-08-01",
+      "partner": "شريك 1",
+      "amount": 67,
+      "description": "اكواب لحفظ الحرارة"
+    },
+    {
+      "date": "2025-08-01",
+      "partner": "شريك 1",
+      "amount": 11,
+      "description": "علبة دهان"
+    },
+    {
+      "date": "2025-08-01",
+      "partner": "شريك 1",
+      "amount": 5,
+      "description": "زوايا حديد"
+    }
+  ],
+  "payments": [
+    {
+      "date": "2025-07-30",
+      "fromPartner": "شريك 2",
+      "toPartner": "شريك 1",
+      "amount": 4000,
+      "description": "دفعة من محمود الى محمد"
+    },
+    {
+      "date": "2025-07-30",
+      "fromPartner": "شريك 3",
+      "toPartner": "شريك 1",
+      "amount": 4000,
+      "description": "من عمار الى محمد"
+    }
+  ]
+}

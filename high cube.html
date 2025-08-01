@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة مصروفات الفندق</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .table { margin-top: 20px; }
+        .summary, .settlement { white-space: pre-wrap; margin-top: 20px; font-size: 1.1em; }
+        .filter-section { margin-top: 20px; }
+        .modal-body { text-align: right; }
+        @media (max-width: 576px) {
+            body { font-size: 0.9em; }
+            .form-control, .form-select, .btn { font-size: 0.9em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center">إدارة مصروفات الفندق</h1>
+
+        <!-- نموذج إضافة مصروف -->
+        <form id="expenseForm" class="mt-4">
+            <h3>إضافة مصروف</h3>
+            <div class="mb-3">
+                <label for="date" class="form-label">التاريخ (YYYY-MM-DD):</label>
+                <input type="text" class="form-control" id="date" placeholder="مثال: 2025-07-30" required>
+            </div>
+            <div class="mb-3">
+                <label for="partner" class="form-label">الشريك:</label>
+                <select class="form-select" id="partner" required>
+                    <option value="شريك 1">شريك 1</option>
+                    <option value="شريك 2">شريك 2</option>
+                    <option value="شريك 3">شريك 3</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="amount" class="form-label">المبلغ:</label>
+                <input type="number" step="0.01" class="form-control" id="amount" required>
+            </div>
+            <div class="mb-3">
+                <label for="description" class="form-label">الوصف:</label>
+                <input type="text" class="form-control" id="description" required>
+            </div>
+            <button type="submit" class="btn btn-primary">إضافة مصروف</button>
+            <button type="button" class="btn btn-secondary ms-2" onclick="exportToCSV()">تصدير إلى CSV</button>
+            <button type="button" class="btn btn-info ms-2" onclick="saveToFile()">حفظ البيانات في ملف</button>
+            <input type="file" id="loadFile" class="d-none" accept=".json" onchange="loadFromFile(event)">
+            <button type="button" class="btn btn-warning ms-2" onclick="document.getElementById('loadFile').click()">استرجاع البيانات من ملف</button>
+        </form>
+
+        <!-- نموذج إضافة مقبوضات -->
+        <form id="paymentForm" class="mt-4">
+            <h3>إضافة دفعة بين الشركاء</h3>
+            <div class="mb-3">
+                <label for="paymentDate" class="form-label">التاريخ (YYYY-MM-DD):</label>
+                <input type="text" class="form-control" id="paymentDate" placeholder="مثال: 2025-07-30" required>
+            </div>
+            <div class="mb-3">
+                <label for="fromPartner" class="form-label">من الشريك:</label>
+                <select class="form-select" id="fromPartner" required>
+                    <option value="شريك 1">شريك 1</option>
+                    <option value="شريك 2">شريك 2</option>
+                    <option value="شريك 3">شريك 3</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="toPartner" class="form-label">إلى الشريك:</label>
+                <select class="form-select" id="toPartner" required>
+                    <option value="شريك 1">شريك 1</option>
+                    <option value="شريك 2">شريك 2</option>
+                    <option value="شريك 3">شريك 3</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="paymentAmount" class="form-label">المبلغ:</label>
+                <input type="number" step="0.01" class="form-control" id="paymentAmount" required>
+            </div>
+            <div class="mb-3">
+                <label for="paymentDescription" class="form-label">الوصف:</label>
+                <input type="text" class="form-control" id="paymentDescription" required>
+            </div>
+            <button type="submit" class="btn btn-primary">إضافة دفعة</button>
+        </form>
+
+        <!-- قسم التصفية -->
+        <div class="filter-section">
+            <h3>تصفية المدفوعات</h3>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="filterPartner" class="form-label">تصفية حسب الشريك:</label>
+                    <select class="form-select" id="filterPartner">
+                        <option value="">الكل</option>
+                        <option value="شريك 1">شريك 1</option>
+                        <option value="شريك 2">شريك 2</option>
+                        <option value="شريك 3">شريك 3</option>
+                    </select>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="filterDate" class="form-label">تصفية حسب التاريخ:</label>
+                    <input type="text" class="form-control" id="filterDate" placeholder="مثال: 2025-07">
+                </div>
+                <div class="col-md-4 align-self-end mb-3">
+                    <button type="button" class="btn btn-info" onclick="filterTable()">تطبيق التصفية</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- جدول المدفوعات -->
+        <h2 class="mt-5">سجل المدفوعات</h2>
+        <table class="table table-striped" id="expenseTable">
+            <thead>
+                <tr>
+                    <th>التاريخ</th>
+                    <th>الشريك</th>
+                    <th>المبلغ</th>
+                    <th>الوصف</th>
+                    <th>الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody id="expenseTableBody"></tbody>
+        </table>
+
+        <!-- جدول المقبوضات -->
+        <h2 class="mt-5">سجل الدفعات بين الشركاء</h2>
+        <table class="table table-striped" id="paymentTable">
+            <thead>
+                <tr>
+                    <th>التاريخ</th>
+                    <th>من</th>
+                    <th>إلى</th>
+                    <th>المبلغ</th>
+                    <th>الوصف</th>
+                    <th>الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody id="paymentTableBody"></tbody>
+        </table>
+
+        <!-- جدول الملخص -->
+        <h2 class="mt-5">الملخص</h2>
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>الشريك</th>
+                    <th>إجمالي المدفوعات</th>
+                    <th>إجمالي المقبوضات</th>
+                    <th>المساهمة المتساوية</th>
+                    <th>الرصيد</th>
+                </tr>
+            </thead>
+            <tbody id="summaryTableBody"></tbody>
+        </table>
+
+        <!-- جدول التسوية -->
+        <h2 class="mt-5">التسوية بين الشركاء</h2>
+        <button type="button" class="btn btn-success mb-3" onclick="updateSummary()">تحديث التسوية</button>
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>من</th>
+                    <th>إلى</th>
+                    <th>المبلغ</th>
+                </tr>
+            </thead>
+            <tbody id="settlementTableBody"></tbody>
+        </table>
+
+        <!-- نافذة تعديل المصروف -->
+        <div class="modal fade" id="editExpenseModal" tabindex="-1" aria-labelledby="editExpenseModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="editExpenseModalLabel">تعديل المصروف</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="editExpenseForm">
+                            <div class="mb-3">
+                                <label for="editDate" class="form-label">التاريخ (YYYY-MM-DD):</label>
+                                <input type="text" class="form-control" id="editDate" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editPartner" class="form-label">الشريك:</label>
+                                <select class="form-select" id="editPartner" required>
+                                    <option value="شريك 1">شريك 1</option>
+                                    <option value="شريك 2">شريك 2</option>
+                                    <option value="شريك 3">شريك 3</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editAmount" class="form-label">المبلغ:</label>
+                                <input type="number" step="0.01" class="form-control" id="editAmount" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editDescription" class="form-label">الوصف:</label>
+                                <input type="text" class="form-control" id="editDescription" required>
+                            </div>
+                            <input type="hidden" id="editExpenseIndex">
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+                        <button type="button" class="btn btn-primary" onclick="saveEditExpense()">حفظ التغييرات</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- نافذة تعديل الدفعة -->
+        <div class="modal fade" id="editPaymentModal" tabindex="-1" aria-labelledby="editPaymentModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="editPaymentModalLabel">تعديل الدفعة</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="editPaymentForm">
+                            <div class="mb-3">
+                                <label for="editPaymentDate" class="form-label">التاريخ (YYYY-MM-DD):</label>
+                                <input type="text" class="form-control" id="editPaymentDate" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editFromPartner" class="form-label">من الشريك:</label>
+                                <select class="form-select" id="editFromPartner" required>
+                                    <option value="شريك 1">شريك 1</option>
+                                    <option value="شريك 2">شريك 2</option>
+                                    <option value="شريك 3">شريك 3</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editToPartner" class="form-label">إلى الشريك:</label>
+                                <select class="form-select" id="editToPartner" required>
+                                    <option value="شريك 1">شريك 1</option>
+                                    <option value="شريك 2">شريك 2</option>
+                                    <option value="شريك 3">شريك 3</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editPaymentAmount" class="form-label">المبلغ:</label>
+                                <input type="number" step="0.01" class="form-control" id="editPaymentAmount" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editPaymentDescription" class="form-label">الوصف:</label>
+                                <input type="text" class="form-control" id="editPaymentDescription" required>
+                            </div>
+                            <input type="hidden" id="editPaymentIndex">
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+                        <button type="button" class="btn btn-primary" onclick="saveEditPayment()">حفظ التغييرات</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // تحميل البيانات من localStorage
+        let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
+        let payments = JSON.parse(localStorage.getItem('payments')) || [];
+
+        // عرض البيانات عند تحميل الصفحة
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('paymentDate').value = new Date().toISOString().split('T')[0];
+            updateExpenseTable();
+            updatePaymentTable();
+            updateSummary();
+        });
+
+        // التعامل مع إضافة مصروف جديد
+        document.getElementById('expenseForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const date = document.getElementById('date').value;
+            const partner = document.getElementById('partner').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            const description = document.getElementById('description').value;
+
+            // التحقق من صحة التاريخ والمبلغ
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                alert('يرجى إدخال التاريخ بصيغة YYYY-MM-DD');
+                return;
+            }
+            if (isNaN(amount) || amount <= 0) {
+                alert('يرجى إدخال مبلغ صحيح أكبر من صفر');
+                return;
+            }
+
+            // إضافة المصروف
+            expenses.push({ date, partner, amount, description });
+            localStorage.setItem('expenses', JSON.stringify(expenses));
+            
+            // تحديث الجداول
+            updateExpenseTable();
+            updateSummary();
+
+            // إعادة تعيين النموذج
+            document.getElementById('expenseForm').reset();
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+        });
+
+        // التعامل مع إضافة دفعة جديدة
+        document.getElementById('paymentForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const date = document.getElementById('paymentDate').value;
+            const fromPartner = document.getElementById('fromPartner').value;
+            const toPartner = document.getElementById('toPartner').value;
+            const amount = parseFloat(document.getElementById('paymentAmount').value);
+            const description = document.getElementById('paymentDescription').value;
+
+            // التحقق من صحة التاريخ والمبلغ
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                alert('يرجى إدخال التاريخ بصيغة YYYY-MM-DD');
+                return;
+            }
+            if (fromPartner === toPartner) {
+                alert('لا يمكن أن يكون الشريك المرسل والمستلم نفس الشخص');
+                return;
+            }
+            if (isNaN(amount) || amount <= 0) {
+                alert('يرجى إدخال مبلغ صحيح أكبر من صفر');
+                return;
+            }
+
+            // إضافة الدفعة
+            payments.push({ date, fromPartner, toPartner, amount, description });
+            localStorage.setItem('payments', JSON.stringify(payments));
+            
+            // تحديث الجداول
+            updatePaymentTable();
+            updateSummary();
+
+            // إعادة تعيين النموذج
+            document.getElementById('paymentForm').reset();
+            document.getElementById('paymentDate').value = new Date().toISOString().split('T')[0];
+        });
+
+        // تحديث جدول المدفوعات
+        function updateExpenseTable(filterPartner = '', filterDate = '') {
+            const tableBody = document.getElementById('expenseTableBody');
+            tableBody.innerHTML = '';
+            const filteredExpenses = expenses.filter(exp => {
+                return (!filterPartner || exp.partner === filterPartner) &&
+                       (!filterDate || exp.date.includes(filterDate));
+            });
+            filteredExpenses.forEach((exp, index) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${exp.date}</td>
+                    <td>${exp.partner}</td>
+                    <td>${exp.amount.toFixed(2)}</td>
+                    <td>${exp.description}</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning" onclick="openEditExpenseModal(${index})">تعديل</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteExpense(${index})">حذف</button>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // تحديث جدول المقبوضات
+        function updatePaymentTable() {
+            const tableBody = document.getElementById('paymentTableBody');
+            tableBody.innerHTML = '';
+            payments.forEach((payment, index) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${payment.date}</td>
+                    <td>${payment.fromPartner}</td>
+                    <td>${payment.toPartner}</td>
+                    <td>${payment.amount.toFixed(2)}</td>
+                    <td>${payment.description}</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning" onclick="openEditPaymentModal(${index})">تعديل</button>
+                        <button class="btn btn-sm btn-danger" onclick="deletePayment(${index})">حذف</button>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // تحديث الملخص والتسوية
+        function updateSummary() {
+            const summaryTableBody = document.getElementById('summaryTableBody');
+            const settlementTableBody = document.getElementById('settlementTableBody');
+            summaryTableBody.innerHTML = '';
+            settlementTableBody.innerHTML = '';
+
+            if (expenses.length === 0 && payments.length === 0) {
+                summaryTableBody.innerHTML = '<tr><td colspan="5" class="text-center">لا توجد بيانات مدفوعات أو مقبوضات.</td></tr>';
+                settlementTableBody.innerHTML = '<tr><td colspan="3" class="text-center">لا توجد بيانات تسوية.</td></tr>';
+                return;
+            }
+
+            // حساب إجمالي المدفوعات والمقبوضات لكل شريك
+            const contributions = { 'شريك 1': 0, 'شريك 2': 0, 'شريك 3': 0 };
+            const received = { 'شريك 1': 0, 'شريك 2': 0, 'شريك 3': 0 };
+            let totalExpenses = 0;
+
+            // حساب المدفوعات
+            expenses.forEach(exp => {
+                contributions[exp.partner] += exp.amount;
+                totalExpenses += exp.amount;
+            });
+
+            // حساب المقبوضات (الدفعات بين الشركاء)
+            payments.forEach(payment => {
+                contributions[payment.fromPartner] += payment.amount;
+                received[payment.toPartner] += payment.amount;
+            });
+
+            // حساب الرصيد (المساهمات - المقبوضات - المساهمة المتساوية)
+            const equalShare = totalExpenses / 3;
+            const balances = { 'شريك 1': 0, 'شريك 2': 0, 'شريك 3': 0 };
+            for (let partner in contributions) {
+                balances[partner] = contributions[partner] - received[partner] - equalShare;
+            }
+
+            // تحديث جدول الملخص
+            for (let partner in balances) {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${partner}</td>
+                    <td>${contributions[partner].toFixed(2)}</td>
+                    <td>${received[partner].toFixed(2)}</td>
+                    <td>${equalShare.toFixed(2)}</td>
+                    <td class="${balances[partner] > 0 ? 'text-danger' : balances[partner] < 0 ? 'text-success' : ''}">
+                        ${balances[partner].toFixed(2)}
+                    </td>
+                `;
+                summaryTableBody.appendChild(row);
+            }
+
+            // حساب التسوية
+            const debtors = Object.entries(balances).filter(([_, b]) => b < 0);
+            const creditors = Object.entries(balances).filter(([_, b]) => b > 0);
+            for (let [debtor, debt] of debtors) {
+                for (let [creditor, credit] of creditors) {
+                    if (debt < 0 && credit > 0) {
+                        const amount = Math.min(Math.abs(debt), credit);
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td>${debtor}</td>
+                            <td>${creditor}</td>
+                            <td>${amount.toFixed(2)}</td>
+                        `;
+                        settlementTableBody.appendChild(row);
+                        debt += amount;
+                        creditors[creditors.findIndex(([c, _]) => c === creditor)][1] -= amount;
+                    }
+                }
+                debtors[debtors.findIndex(([d, _]) => d === debtor)][1] = debt;
+            }
+        }
+
+        // فتح نافذة تعديل المصروف
+        function openEditExpenseModal(index) {
+            const exp = expenses[index];
+            document.getElementById('editDate').value = exp.date;
+            document.getElementById('editPartner').value = exp.partner;
+            document.getElementById('editAmount').value = exp.amount;
+            document.getElementById('editDescription').value = exp.description;
+            document.getElementById('editExpenseIndex').value = index;
+            try {
+                new bootstrap.Modal(document.getElementById('editExpenseModal')).show();
+            } catch (e) {
+                alert('خطأ في فتح نافذة التعديل. تأكد من تحميل Bootstrap JavaScript.');
+                console.error(e);
+            }
+        }
+
+        // حفظ تعديل المصروف
+        function saveEditExpense() {
+            const index = parseInt(document.getElementById('editExpenseIndex').value);
+            const date = document.getElementById('editDate').value;
+            const partner = document.getElementById('editPartner').value;
+            const amount = parseFloat(document.getElementById('editAmount').value);
+            const description = document.getElementById('editDescription').value;
+
+            // التحقق من صحة التاريخ والمبلغ
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                alert('يرجى إدخال التاريخ بصيغة YYYY-MM-DD');
+                return;
+            }
+            if (isNaN(amount) || amount <= 0) {
+                alert('يرجى إدخال مبلغ صحيح أكبر من صفر');
+                return;
+            }
+
+            // تحديث المصروف
+            expenses[index] = { date, partner, amount, description };
+            localStorage.setItem('expenses', JSON.stringify(expenses));
+            updateExpenseTable();
+            updateSummary();
+            bootstrap.Modal.getInstance(document.getElementById('editExpenseModal')).hide();
+        }
+
+        // فتح نافذة تعديل الدفعة
+        function openEditPaymentModal(index) {
+            const payment = payments[index];
+            document.getElementById('editPaymentDate').value = payment.date;
+            document.getElementById('editFromPartner').value = payment.fromPartner;
+            document.getElementById('editToPartner').value = payment.toPartner;
+            document.getElementById('editPaymentAmount').value = payment.amount;
+            document.getElementById('editPaymentDescription').value = payment.description;
+            document.getElementById('editPaymentIndex').value = index;
+            try {
+                new bootstrap.Modal(document.getElementById('editPaymentModal')).show();
+            } catch (e) {
+                alert('خطأ في فتح نافذة التعديل. تأكد من تحميل Bootstrap JavaScript.');
+                console.error(e);
+            }
+        }
+
+        // حفظ تعديل الدفعة
+        function saveEditPayment() {
+            const index = parseInt(document.getElementById('editPaymentIndex').value);
+            const date = document.getElementById('editPaymentDate').value;
+            const fromPartner = document.getElementById('editFromPartner').value;
+            const toPartner = document.getElementById('editToPartner').value;
+            const amount = parseFloat(document.getElementById('editPaymentAmount').value);
+            const description = document.getElementById('editPaymentDescription').value;
+
+            // التحقق من صحة التاريخ والمبلغ
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                alert('يرجى إدخال التاريخ بصيغة YYYY-MM-DD');
+                return;
+            }
+            if (fromPartner === toPartner) {
+                alert('لا يمكن أن يكون الشريك المرسل والمستلم نفس الشخص');
+                return;
+            }
+            if (isNaN(amount) || amount <= 0) {
+                alert('يرجى إدخال مبلغ صحيح أكبر من صفر');
+                return;
+            }
+
+            // تحديث الدفعة
+            payments[index] = { date, fromPartner, toPartner, amount, description };
+            localStorage.setItem('payments', JSON.stringify(payments));
+            updatePaymentTable();
+            updateSummary();
+            bootstrap.Modal.getInstance(document.getElementById('editPaymentModal')).hide();
+        }
+
+        // حذف مصروف
+        function deleteExpense(index) {
+            if (confirm('هل أنت متأكد من حذف هذا المصروف؟')) {
+                expenses.splice(index, 1);
+                localStorage.setItem('expenses', JSON.stringify(expenses));
+                updateExpenseTable();
+                updateSummary();
+            }
+        }
+
+        // حذف دفعة
+        function deletePayment(index) {
+            if (confirm('هل أنت متأكد من حذف هذه الدفعة؟')) {
+                payments.splice(index, 1);
+                localStorage.setItem('payments', JSON.stringify(payments));
+                updatePaymentTable();
+                updateSummary();
+            }
+        }
+
+        // تصفية جدول المدفوعات
+        function filterTable() {
+            const filterPartner = document.getElementById('filterPartner').value;
+            const filterDate = document.getElementById('filterDate').value;
+            updateExpenseTable(filterPartner, filterDate);
+        }
+
+        // تصدير إلى CSV
+        function exportToCSV() {
+            if (expenses.length === 0 && payments.length === 0) {
+                alert('لا توجد بيانات للتصدير.');
+                return;
+            }
+            const csv = ['النوع,التاريخ,من/الشريك,إلى,المبلغ,الوصف'];
+            expenses.forEach(exp => {
+                csv.push(`مصروف,${exp.date},${exp.partner},-,${exp.amount.toFixed(2)},${exp.description}`);
+            });
+            payments.forEach(payment => {
+                csv.push(`دفعة,${payment.date},${payment.fromPartner},${payment.toPartner},${payment.amount.toFixed(2)},${payment.description}`);
+            });
+            const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
+            const link = document.createElement('a');
+            link.setAttribute('href', csvContent);
+            link.setAttribute('download', 'hotel_expenses.csv');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // حفظ البيانات في ملف JSON
+        function saveToFile() {
+            if (expenses.length === 0 && payments.length === 0) {
+                alert('لا توجد بيانات لحفظها.');
+                return;
+            }
+            const data = { expenses, payments };
+            const jsonContent = JSON.stringify(data, null, 2);
+            const blob = new Blob([jsonContent], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'hotel_expenses_data.json';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // استرجاع البيانات من ملف JSON
+        function loadFromFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.expenses && Array.isArray(data.expenses) && data.payments && Array.isArray(data.payments)) {
+                        // التحقق من صحة المصروفات
+                        const validExpenses = data.expenses.every(exp => 
+                            exp.date && /^\d{4}-\d{2}-\d{2}$/.test(exp.date) &&
+                            ['شريك 1', 'شريك 2', 'شريك 3'].includes(exp.partner) &&
+                            typeof exp.amount === 'number' && exp.amount > 0 &&
+                            exp.description
+                        );
+                        // التحقق من صحة الدفعات
+                        const validPayments = data.payments.every(payment => 
+                            payment.date && /^\d{4}-\d{2}-\d{2}$/.test(payment.date) &&
+                            ['شريك 1', 'شريك 2', 'شريك 3'].includes(payment.fromPartner) &&
+                            ['شريك 1', 'شريك 2', 'شريك 3'].includes(payment.toPartner) &&
+                            payment.fromPartner !== payment.toPartner &&
+                            typeof payment.amount === 'number' && payment.amount > 0 &&
+                            payment.description
+                        );
+                        if (validExpenses && validPayments) {
+                            expenses = data.expenses;
+                            payments = data.payments;
+                            localStorage.setItem('expenses', JSON.stringify(expenses));
+                            localStorage.setItem('payments', JSON.stringify(payments));
+                            updateExpenseTable();
+                            updatePaymentTable();
+                            updateSummary();
+                            alert('تم استرجاع البيانات بنجاح!');
+                        } else {
+                            alert('ملف البيانات غير صالح. تأكد من أن الملف يحتوي على بيانات صحيحة.');
+                        }
+                    } else {
+                        alert('ملف البيانات غير صالح. تأكد من أن الملف يحتوي على مصروفات ودفعات.');
+                    }
+                } catch (err) {
+                    alert('خطأ في قراءة الملف. تأكد من أنه ملف JSON صالح.');
+                }
+            };
+            reader.readAsText(file);
+        }
+    </script>
+</body>
+</html>
